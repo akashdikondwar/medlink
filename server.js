@@ -3,6 +3,7 @@ const cors = require('cors');
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
+const jwt = require('jsonwebtoken');
 
 // if (process.env.NODE_ENV !== 'production') {
 // }
@@ -11,9 +12,23 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 const SALT_ROUNDS = 10;
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '8h';
+
+const getJwtSecret = () => {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+        console.error('FATAL ERROR: JWT_SECRET is missing from environment.');
+        process.exit(1);
+    }
+    return secret;
+};
 
 // --- Middleware Setup ---
-app.use(cors()); 
+app.use(cors({
+    origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()).filter(Boolean) : true,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+}));
 app.use(express.json()); 
 
 // --- Database Configuration ---
@@ -122,7 +137,7 @@ app.post('/api/register-doctor', async (req, res) => {
             [username]
         );
         if (rows.length > 0) {
-            return res.status(409).json({ success: false, message: 'Username already exists.' });
+            return res.status(201).json({ success: false, message: 'Username already exists.' });
         }
 
         // 2. Hash password and insert
@@ -297,7 +312,7 @@ app.get('/api/fetch-recent-prescription', async (req, res) => {
         );
 
         if (rows.length === 0) {
-            return res.status(404).json({ success: true, message: 'No recent prescription found.', prescription: null });
+            return res.status(200).json({ success: true, message: 'No recent prescription found.', prescription: null });
         }
 
         const prescription = JSON.parse(rows[0].prescription_json);

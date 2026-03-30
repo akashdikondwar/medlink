@@ -41,6 +41,23 @@
         @keyframes spin {
             to { transform: rotate(360deg); }
         }
+
+        /* Modal specific styling */
+        .modal {
+            background-color: rgba(0, 0, 0, 0.5);
+            transition: opacity 0.3s ease-in-out;
+        }
+        .modal-content {
+            transform: translateY(-20px);
+            transition: transform 0.3s ease-in-out;
+        }
+        .modal.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .modal.open .modal-content {
+            transform: translateY(0);
+        }
     </style>
 </head>
 <body class="bg-background min-h-screen flex items-center justify-center p-4">
@@ -105,8 +122,12 @@
                     <h3 class="text-xl font-semibold text-gray-700 mb-4">1. Patient Details</h3>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <input type="text" id="patient-name" placeholder="Patient Full Name" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary transition" required>
-                        <input type="text" id="patient-id" placeholder="Patient ID (Unique Identifier)" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary transition" required>
+                        <input type="text" id="patient-id" placeholder="Patient ID (e.g., 12-character ID)" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary transition" required>
                     </div>
+                    <!-- New Button for viewing recent Rx -->
+                    <button type="button" onclick="fetchRecentPrescription()" id="view-recent-rx-btn" class="mt-4 w-full sm:w-1/2 md:w-1/3 bg-indigo-100 text-secondary font-semibold py-2 rounded-lg text-sm hover:bg-indigo-200 transition duration-300">
+                        View Recent Prescription
+                    </button>
                 </div>
 
                 <!-- Medicine Details (Dynamic Section) -->
@@ -131,6 +152,27 @@
         </div>
 
     </div>
+    
+    <!-- Prescription Modal/Popup -->
+    <div id="prescription-modal" class="modal fixed inset-0 flex items-center justify-center opacity-0 pointer-events-none p-4 z-50">
+        <div class="modal-content bg-white w-full max-w-lg rounded-xl shadow-2xl p-6">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 class="text-xl font-bold text-secondary">Recent Prescription Details</h3>
+                <button onclick="hideModal()" class="text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
+            </div>
+            
+            <div id="modal-content-area" class="space-y-4 text-gray-700">
+                <!-- Data will be inserted here by JavaScript -->
+            </div>
+
+            <div class="mt-6 pt-4 border-t text-right">
+                <button onclick="hideModal()" class="bg-gray-200 text-gray-700 font-semibold py-2 px-4 rounded-lg hover:bg-gray-300 transition duration-300">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+    <!-- End Modal -->
 
     <script>
         
@@ -138,10 +180,15 @@
 
         // --- Configuration ---
         // IMPORTANT: Update this to your deployed Node.js server URL (e.g., https://my-project.onrender.com)
-        const BACKEND_URL = 'http://localhost:3000'; 
+        // const BACKEND_URL = 'https://medlink-iwt0.onrender.com';
+        // Local dev (Express default) is HTTP, not HTTPS.
+        const BACKEND_URL = 'http://localhost:3000';
+
+        // Simple in-memory auth state (token returned by backend on login).
+        let authToken = null;
         
         // --- Utility Functions ---
-        const MAX_RETRIES = 3;
+        const MAX_RETRIES = 1;
 
         function showMessage(text, type = 'success') {
             const box = document.getElementById('message-box');
@@ -214,6 +261,17 @@
             document.getElementById('register-form-container').classList.remove('hidden');
         }
         window.showRegister = showRegister;
+        
+        // --- Modal Functions ---
+        function showModal() {
+            document.getElementById('prescription-modal').classList.add('open');
+        }
+
+        function hideModal() {
+            document.getElementById('prescription-modal').classList.remove('open');
+            document.getElementById('modal-content-area').innerHTML = ''; // Clear content on close
+        }
+        window.hideModal = hideModal;
 
         // --- Authentication Logic ---
 
@@ -237,6 +295,7 @@
 
                 if (response.success) {
                     currentDoctor = response.doctor;
+                    authToken = response.token || null;
                     document.getElementById('doctor-name').textContent = currentDoctor.name;
                     showMessage(`Welcome back, ${currentDoctor.name}!`, 'success');
                     showView('prescription-view');
@@ -298,6 +357,7 @@
 
         function handleLogout() {
             currentDoctor = null;
+            authToken = null;
             document.getElementById('login-username').value = '';
             document.getElementById('login-password').value = '';
             showView('auth-view');
@@ -391,14 +451,13 @@
             }
 
             const medicines = [];
-
+            // (Functionality is the same as the full version, just included for context)
             medicineRows.forEach((row) => {
                 const name = row.querySelector('[name="medicine-name"]').value.trim();
                 const qty = parseInt(row.querySelector('[name="medicine-qty"]').value, 10);
                 const foodRelation = row.querySelector('[name="food-relation"]').value;
                 const customTime = row.querySelector('[name="custom-time"]').value.trim();
                 
-                // Get checked dosage times
                 const checkedTimes = Array.from(row.querySelectorAll('[name="dosage-time"]:checked'))
                                           .map(checkbox => checkbox.value);
                 
@@ -414,7 +473,6 @@
                 });
             });
             
-            // Filter out incomplete rows
             const completeMedicines = medicines.filter(m => m.name && m.quantity && m.dosageTimings.length > 0);
             
             if (completeMedicines.length === 0) {
@@ -425,6 +483,73 @@
             return completeMedicines;
         }
 
+        // --- Fetch Recent Prescription Logic ---
+
+        async function fetchRecentPrescription() {
+            const patientId = document.getElementById('patient-id').value.trim();
+
+            if (!patientId) {
+                showMessage('Please enter a Patient ID first.', 'error');
+                return;
+            }
+
+            toggleLoading('view-recent-rx-btn', true, 'View Recent Prescription', 'Fetching...');
+
+            try {
+                const response = await fetchWithRetry(`${BACKEND_URL}/api/fetch-recent-prescription?patientId=${patientId}`, {
+                    method: 'GET'
+                });
+
+                if (response.success && response.prescription) {
+                    displayRecentPrescription(response.prescription);
+                } else {
+                    showMessage('No recent prescription found for this patient ID.', 'error');
+                    document.getElementById('modal-content-area').innerHTML = `<p class="text-red-500">No prescription history found for Patient ID: ${patientId}.</p>`;
+                    showModal();
+                }
+
+            } catch (e) {
+                console.error("Fetch recent prescription error:", e);
+                showMessage('Server connection failed. Could not fetch prescription.', 'error');
+            } finally {
+                toggleLoading('view-recent-rx-btn', false, 'View Recent Prescription', 'Fetching...');
+            }
+        }
+        window.fetchRecentPrescription = fetchRecentPrescription;
+
+        function displayRecentPrescription(rxData) {
+            const modalContent = document.getElementById('modal-content-area');
+            const issueDate = new Date(rxData.timestamp).toLocaleDateString('en-US', {
+                year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+
+            let medicinesHtml = rxData.medicines.map(m => `
+                <li class="p-3 bg-gray-50 rounded-lg border border-gray-200">
+                    <strong class="text-indigo-600">${m.name}</strong> 
+                    <span class="text-sm text-gray-500">(${m.quantity} tablets total)</span>
+                    <ul class="list-disc list-inside text-sm mt-1 ml-2">
+                        <li>**Dose Times:** ${m.dosageTimings.join(', ')}</li>
+                        <li>**Food Relation:** ${m.foodRelation}</li>
+                    </ul>
+                </li>
+            `).join('');
+
+            modalContent.innerHTML = `
+                <p class="text-lg font-medium">Patient: ${rxData.patient.name} (ID: ${rxData.patient.id})</p>
+                
+                <div class="grid grid-cols-2 gap-4 text-sm pb-4 border-b border-gray-200">
+                    <div><span class="font-semibold">Issued By:</span> ${rxData.doctorName}</div>
+                    <div><span class="font-semibold">Issued Date:</span> ${issueDate}</div>
+                </div>
+
+                <h4 class="font-semibold text-gray-800 pt-2">Medications:</h4>
+                <ul class="space-y-3 list-none">
+                    ${medicinesHtml}
+                </ul>
+            `;
+            showModal();
+        }
+
         // --- Submission Logic ---
 
         async function handleSubmit(event) {
@@ -432,6 +557,11 @@
             
             if (!currentDoctor) {
                 showMessage('Please log in before submitting a prescription.', 'error');
+                return;
+            }
+            if (!authToken) {
+                showMessage('Your session is missing. Please log in again.', 'error');
+                handleLogout();
                 return;
             }
 
@@ -445,7 +575,7 @@
 
 
             const prescriptionData = {
-                doctorId: currentDoctor.id, 
+                // doctor identity is enforced server-side from the token
                 doctorName: currentDoctor.name,
                 patient: {
                     name: patientName,
@@ -461,7 +591,10 @@
                 // 1. Send data to Node.js backend
                 const response = await fetchWithRetry(`${BACKEND_URL}/api/prescribe-medicine`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
                     body: JSON.stringify(prescriptionData)
                 });
                 
