@@ -3,180 +3,346 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Doctor Prescription Portal</title>
-    <!-- Load Tailwind CSS -->
+    <title>MedLink — Doctor portal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Configure Tailwind for custom font and theme -->
     <script>
         tailwind.config = {
             theme: {
                 extend: {
                     fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        display: ['"DM Sans"', 'Inter', 'sans-serif'],
                     },
                     colors: {
-                        'primary': '#10b981', // Emerald 500
-                        'secondary': '#6366f1', // Indigo 500
-                        'background': '#f9fafb', // Gray 50
-                    }
-                }
-            }
-        }
+                        clinical: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            200: '#a7f3d0',
+                            300: '#6ee7b7',
+                            400: '#34d399',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            800: '#065f46',
+                            900: '#064e3b',
+                        },
+                    },
+                    boxShadow: {
+                        'card': '0 4px 6px -1px rgb(0 0 0 / 0.06), 0 10px 15px -3px rgb(0 0 0 / 0.06)',
+                        'card-lg': '0 12px 40px -12px rgb(16 185 129 / 0.2), 0 4px 6px -2px rgb(0 0 0 / 0.05)',
+                    },
+                },
+            },
+        };
     </script>
     <style>
-        /* Ensuring Inter font is the primary choice */
-        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
-        /* Simple transition for interactive elements */
-        .btn-primary { transition: background-color 0.2s, box-shadow 0.2s; }
-        .btn-primary:hover { background-color: #059669; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1); }
-        .card { box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1); }
-        .spinner {
-            border: 4px solid rgba(0, 0, 0, 0.1);
-            border-left-color: #ffffff;
-            border-radius: 50%;
-            width: 20px;
-            height: 20px;
-            animation: spin 1s linear infinite;
+        body { font-family: Inter, system-ui, sans-serif; }
+        .font-display { font-family: "DM Sans", Inter, sans-serif; }
+        .mesh-bg {
+            background-color: #f8fafc;
+            background-image:
+                radial-gradient(at 80% 10%, rgb(209 250 229 / 0.85) 0px, transparent 45%),
+                radial-gradient(at 10% 30%, rgb(224 231 255 / 0.5) 0px, transparent 40%),
+                radial-gradient(at 50% 90%, rgb(204 251 241 / 0.4) 0px, transparent 50%);
         }
-        @keyframes spin {
-            to { transform: rotate(360deg); }
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.35);
+            border-top-color: #fff;
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            animation: spin 0.75s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+        }
+        .spinner-dark {
+            border-color: rgba(5, 150, 105, 0.2);
+            border-top-color: #059669;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        #prescription-modal {
+            transition: opacity 0.25s ease, visibility 0.25s ease;
+        }
+        #prescription-modal.open {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+        }
+        #prescription-modal:not(.open) {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        .modal-inner {
+            transform: translateY(12px);
+            transition: transform 0.25s ease;
+        }
+        #prescription-modal.open .modal-inner {
+            transform: translateY(0);
         }
     </style>
 </head>
-<body class="bg-background min-h-screen flex items-center justify-center p-4">
+<body class="mesh-bg min-h-screen text-slate-800 antialiased">
 
-    <!-- Main Application Container -->
-    <div id="app" class="w-full max-w-4xl bg-white rounded-xl card overflow-hidden">
-        <!-- Message Box for Alerts and Status -->
-        <div id="message-box" class="p-4 text-center hidden"></div>
+    <!-- Toast -->
+    <div id="message-box" class="fixed top-4 right-4 z-[100] max-w-sm translate-x-[110%] opacity-0 pointer-events-none transition-all duration-300 ease-out rounded-xl px-4 py-3 text-sm font-medium shadow-lg"></div>
 
-        <!-- Authentication View (Login/Register) -->
-        <div id="auth-view" class="p-8 md:p-12">
-            <h1 class="text-3xl font-bold text-center text-primary mb-8">Doctor Portal</h1>
+    <div id="app" class="w-full max-w-3xl mx-auto px-4 py-8 sm:py-12">
 
-            <div id="login-form-container" class="space-y-6">
-                <h2 class="text-2xl font-semibold text-gray-700">Doctor Login</h2>
-                <input type="text" id="login-username" placeholder="Username (e.g., demo_doc)" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-secondary focus:border-secondary transition" required>
-                <input type="password" id="login-password" placeholder="Password (e.g., test_password)" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-secondary focus:border-secondary transition" required>
-                
-                <div class="flex flex-col space-y-3 sm:flex-row sm:space-y-0 sm:space-x-4">
-                    <button onclick="handleLogin()" id="login-btn" class="btn-primary flex-1 bg-primary text-white font-semibold py-3 rounded-lg hover:bg-opacity-90 transition duration-300 flex items-center justify-center">
-                        Login
-                    </button>
-                    <button onclick="showRegister()" class="flex-1 bg-gray-200 text-gray-700 font-semibold py-3 rounded-lg hover:bg-gray-300 transition duration-300">
-                        Register New Doctor
-                    </button>
+        <!-- Auth -->
+        <div id="auth-view">
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-clinical-500 to-clinical-700 text-white shadow-card-lg mb-4">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
                 </div>
-                <p class="text-sm text-center text-gray-500 pt-4">
-                    Use username: `demo_doc`, password: `test_password` for testing.
-                </p>
+                <h1 class="font-display text-3xl font-bold text-slate-900 tracking-tight">Doctor portal</h1>
+                <p class="text-slate-500 mt-2 text-sm">Prescribe medications and sync with pharmacy &amp; patient devices</p>
             </div>
 
-            <div id="register-form-container" class="space-y-6 hidden">
-                <h2 class="text-2xl font-semibold text-gray-700">New Doctor Registration</h2>
-                <input type="text" id="register-name" placeholder="Full Name" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-secondary focus:border-secondary transition" required>
-                <input type="text" id="register-username" placeholder="Choose Username" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-secondary focus:border-secondary transition" required>
-                <input type="password" id="register-password" placeholder="Choose Password (Will be Encrypted)" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-secondary focus:border-secondary transition" required>
-                
-                <div class="flex flex-col space-y-3 sm:flex-row sm:space-y-0 sm:space-x-4">
-                    <button onclick="handleRegister()" id="register-btn" class="btn-primary flex-1 bg-secondary text-white font-semibold py-3 rounded-lg hover:bg-indigo-600 transition duration-300 flex items-center justify-center">
-                        Register
-                    </button>
-                    <button onclick="showLogin()" class="flex-1 bg-gray-200 text-gray-700 font-semibold py-3 rounded-lg hover:bg-gray-300 transition duration-300">
-                        Back to Login
-                    </button>
+            <div class="bg-white/90 backdrop-blur rounded-2xl shadow-card-lg border border-white/70 p-8 sm:p-10">
+                <div id="login-form-container" class="space-y-5">
+                    <h2 class="font-display text-xl font-semibold text-slate-800">Sign in</h2>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">Username</label>
+                        <input type="text" id="login-username" placeholder="e.g. demo_doc" autocomplete="username" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">Password</label>
+                        <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition" required>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                        <button type="button" onclick="handleLogin()" id="login-btn" class="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl font-semibold text-white bg-gradient-to-r from-clinical-600 to-clinical-700 hover:from-clinical-500 hover:to-clinical-600 shadow-md shadow-clinical-600/20 transition">
+                            Sign in
+                        </button>
+                        <button type="button" onclick="showRegister()" class="flex-1 py-3.5 rounded-xl font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+                            Register
+                        </button>
+                    </div>
+                    <p class="text-xs text-center text-slate-400 pt-2">
+                        Demo: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">demo_doc</code> /
+                        <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">test_password</code>
+                    </p>
+                </div>
+
+                <div id="register-form-container" class="space-y-5 hidden">
+                    <h2 class="font-display text-xl font-semibold text-slate-800">Create account</h2>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">Full name</label>
+                        <input type="text" id="register-name" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">Username</label>
+                        <input type="text" id="register-username" autocomplete="username" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">Password</label>
+                        <input type="password" id="register-password" autocomplete="new-password" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition" required>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                        <button type="button" onclick="handleRegister()" id="register-btn" class="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md transition">
+                            Register
+                        </button>
+                        <button type="button" onclick="showLogin()" class="flex-1 py-3.5 rounded-xl font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+                            Back
+                        </button>
+                    </div>
                 </div>
             </div>
+
+            <p class="text-center text-sm text-slate-500 mt-8">
+                <a href="/pharmacy" class="text-clinical-700 font-medium hover:underline">Pharmacy portal</a>
+                <span class="text-slate-300 mx-2">·</span>
+                <span class="text-slate-400">MedLink</span>
+            </p>
         </div>
 
-        <!-- Prescription Management View -->
-        <div id="prescription-view" class="hidden">
-            <header class="bg-primary p-4 md:p-6 flex justify-between items-center text-white">
-                <div>
-                    <h2 class="text-2xl font-bold">New Prescription</h2>
-                    <p class="text-sm">Logged in as: <span id="doctor-name"></span></p>
+        <!-- Prescription -->
+        <div id="prescription-view" class="hidden space-y-6">
+            <header class="rounded-2xl overflow-hidden shadow-card bg-gradient-to-r from-clinical-600 via-clinical-600 to-emerald-800 text-white p-6 sm:p-8">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <p class="text-emerald-100 text-xs font-semibold uppercase tracking-wider mb-1">New prescription</p>
+                        <h2 class="font-display text-2xl sm:text-3xl font-bold">Patient medications</h2>
+                        <p class="text-emerald-100 text-sm mt-2">
+                            Signed in as <span id="doctor-name" class="font-semibold text-white"></span>
+                        </p>
+                    </div>
+                    <button type="button" onclick="handleLogout()" class="shrink-0 px-4 py-2.5 rounded-xl text-sm font-semibold bg-white/15 hover:bg-white/25 border border-white/20 transition">
+                        Sign out
+                    </button>
                 </div>
-                <button onclick="handleLogout()" class="bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg text-sm font-semibold transition duration-300">Logout</button>
             </header>
 
-            <form id="prescription-form" class="p-6 md:p-8 space-y-6">
-                <!-- Patient Info -->
-                <div class="border-b pb-4">
-                    <h3 class="text-xl font-semibold text-gray-700 mb-4">1. Patient Details</h3>
+            <form id="prescription-form" class="space-y-6">
+                <section class="bg-white rounded-2xl border border-slate-100 shadow-card p-6 sm:p-8">
+                    <div class="flex items-center gap-3 mb-6">
+                        <span class="flex items-center justify-center w-9 h-9 rounded-xl bg-clinical-100 text-clinical-700 font-display font-bold text-sm">1</span>
+                        <div>
+                            <h3 class="font-display font-semibold text-lg text-slate-900">Patient</h3>
+                            <p class="text-sm text-slate-500">Identity used by pharmacy and reminder device</p>
+                        </div>
+                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <input type="text" id="patient-name" placeholder="Patient Full Name" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary transition" required>
-                        <input type="text" id="patient-id" placeholder="Patient ID (Unique Identifier)" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary transition" required>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">Full name</label>
+                            <input type="text" id="patient-name" placeholder="Patient name" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition" required>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">Patient ID</label>
+                            <input type="text" id="patient-id" placeholder="e.g. clinic ID or card number" class="w-full px-4 py-3 rounded-xl border border-slate-200 font-mono text-sm focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition" required>
+                        </div>
                     </div>
-                </div>
-
-                <!-- Medicine Details (Dynamic Section) -->
-                <div class="pb-4">
-                    <h3 class="text-xl font-semibold text-gray-700 mb-4 flex justify-between items-center">
-                        2. Medication List
-                        <button type="button" onclick="addMedicineRow()" class="text-sm bg-secondary text-white px-3 py-1 rounded-full hover:bg-indigo-600 transition duration-300">+ Add Medicine</button>
-                    </h3>
-                    
-                    <div id="medicines-container" class="space-y-6">
-                        <!-- Initial medicine row will be inserted here by JS -->
-                    </div>
-                </div>
-                
-                <!-- Submission Button -->
-                <div class="pt-4">
-                    <button type="submit" id="submit-btn" class="w-full bg-primary text-white font-bold py-4 rounded-lg text-lg hover:bg-opacity-90 transition duration-300 flex items-center justify-center">
-                        Finalize & Send Prescription Data
+                    <button type="button" onclick="fetchRecentPrescription()" id="view-recent-rx-btn" class="mt-5 w-full sm:w-auto px-5 py-2.5 rounded-xl text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 transition">
+                        View recent prescription
                     </button>
-                </div>
+                </section>
+
+                <section class="bg-white rounded-2xl border border-slate-100 shadow-card p-6 sm:p-8">
+                    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+                        <div class="flex items-center gap-3">
+                            <span class="flex items-center justify-center w-9 h-9 rounded-xl bg-clinical-100 text-clinical-700 font-display font-bold text-sm">2</span>
+                            <div>
+                                <h3 class="font-display font-semibold text-lg text-slate-900">Medications</h3>
+                                <p class="text-sm text-slate-500">Dose times sync to hardware reminders</p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="addMedicineRow()" class="text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-xl shadow-sm transition">
+                            + Add medicine
+                        </button>
+                    </div>
+                    <div id="medicines-container" class="space-y-5"></div>
+                </section>
+
+                <button type="submit" id="submit-btn" class="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-display font-bold text-lg text-white bg-gradient-to-r from-clinical-600 to-clinical-700 hover:from-clinical-500 hover:to-clinical-600 shadow-lg shadow-clinical-600/25 transition">
+                    Submit prescription
+                </button>
             </form>
         </div>
+    </div>
 
+    <!-- Modal -->
+    <div id="prescription-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="modal-inner bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-clinical-50 to-white">
+                <h3 class="font-display font-bold text-lg text-slate-900">Recent prescription</h3>
+                <button type="button" onclick="hideModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none p-1 rounded-lg hover:bg-slate-100">&times;</button>
+            </div>
+            <div id="modal-content-area" class="space-y-4 text-slate-700 px-6 py-5 overflow-y-auto flex-1"></div>
+            <div class="px-6 py-4 border-t border-slate-100 bg-slate-50/80 flex justify-end">
+                <button type="button" onclick="hideModal()" class="px-5 py-2.5 rounded-xl font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition">
+                    Close
+                </button>
+            </div>
+        </div>
     </div>
 
     <script>
         
         let currentDoctor = null;
+        let authToken = null;
 
-        // --- Configuration ---
-        // IMPORTANT: Update this to your deployed Node.js server URL (e.g., https://my-project.onrender.com)
-        const BACKEND_URL = 'http://localhost:3000'; 
-        
-        // --- Utility Functions ---
-        const MAX_RETRIES = 3;
+        const STORAGE_DOCTOR_TOKEN = 'medlink_doctor_token';
+        const STORAGE_DOCTOR_USER = 'medlink_doctor_user';
+
+        function saveDoctorSession() {
+            if (authToken && currentDoctor) {
+                sessionStorage.setItem(STORAGE_DOCTOR_TOKEN, authToken);
+                sessionStorage.setItem(STORAGE_DOCTOR_USER, JSON.stringify(currentDoctor));
+            }
+        }
+
+        function clearDoctorSession() {
+            sessionStorage.removeItem(STORAGE_DOCTOR_TOKEN);
+            sessionStorage.removeItem(STORAGE_DOCTOR_USER);
+        }
+
+        function jwtExpiresAtMs(token) {
+            try {
+                const part = token.split('.')[1];
+                if (!part) return 0;
+                const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+                const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+                const payload = JSON.parse(atob(b64 + pad));
+                return typeof payload.exp === 'number' ? payload.exp * 1000 : 0;
+            } catch {
+                return 0;
+            }
+        }
+
+        function restoreDoctorSession() {
+            const token = sessionStorage.getItem(STORAGE_DOCTOR_TOKEN);
+            const userJson = sessionStorage.getItem(STORAGE_DOCTOR_USER);
+            if (!token || !userJson) return false;
+            const exp = jwtExpiresAtMs(token);
+            if (exp && Date.now() >= exp - 5000) {
+                clearDoctorSession();
+                return false;
+            }
+            try {
+                currentDoctor = JSON.parse(userJson);
+                authToken = token;
+                if (!currentDoctor || !currentDoctor.name) throw new Error('bad user');
+                document.getElementById('doctor-name').textContent = currentDoctor.name;
+                return true;
+            } catch {
+                clearDoctorSession();
+                authToken = null;
+                currentDoctor = null;
+                return false;
+            }
+        }
+
+        const BACKEND_URL =
+            typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:'
+                ? window.location.origin
+                : 'http://localhost:3000';
+
+        const MAX_RETRIES = 1;
 
         function showMessage(text, type = 'success') {
             const box = document.getElementById('message-box');
             box.textContent = text;
-            box.className = 'p-4 text-center rounded-t-xl';
-            box.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700');
-
-            if (type === 'error') {
-                box.classList.add('bg-red-100', 'text-red-700');
-            } else {
-                box.classList.add('bg-green-100', 'text-green-700');
-            }
-            box.classList.remove('hidden');
-
-            setTimeout(() => {
-                box.classList.add('hidden');
+            const isErr = type === 'error';
+            box.className =
+                'fixed top-4 right-4 z-[100] max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-lg pointer-events-auto transition-all duration-300 ease-out translate-x-0 opacity-100 ' +
+                (isErr ? 'bg-red-600 text-white' : 'bg-emerald-700 text-white');
+            clearTimeout(showMessage._t);
+            showMessage._t = setTimeout(() => {
+                box.classList.add('translate-x-[110%]', 'opacity-0', 'pointer-events-none');
             }, 5000);
         }
 
         async function fetchWithRetry(url, options, retries = 0) {
             try {
                 const response = await fetch(url, options);
+                const contentType = response.headers.get('content-type') || '';
+                const data = contentType.includes('application/json')
+                    ? await response.json().catch(() => ({}))
+                    : {};
+
                 if (!response.ok) {
                     if (response.status === 429 && retries < MAX_RETRIES) {
                         const delay = Math.pow(2, retries) * 1000;
-                        await new Promise(resolve => setTimeout(resolve, delay));
+                        await new Promise((resolve) => setTimeout(resolve, delay));
                         return fetchWithRetry(url, options, retries + 1);
                     }
-                    throw new Error(`HTTP error! status: ${response.status}`);
+                    return {
+                        success: false,
+                        message: data.message || `Request failed (${response.status})`,
+                        ...data
+                    };
                 }
-                return response.json();
+                return data;
             } catch (error) {
                 if (retries < MAX_RETRIES) {
                     const delay = Math.pow(2, retries) * 1000;
-                    await new Promise(resolve => setTimeout(resolve, delay));
+                    await new Promise((resolve) => setTimeout(resolve, delay));
                     return fetchWithRetry(url, options, retries + 1);
                 }
                 throw error;
@@ -186,12 +352,13 @@
         function toggleLoading(btnId, isLoading, defaultText, loadingText) {
             const btn = document.getElementById(btnId);
             if (!btn) return;
-            // Clear existing spinners and text
-            btn.innerHTML = isLoading ? `<div class="spinner mr-3"></div> ${loadingText}` : defaultText;
+            const useDarkSpinner = btnId === 'view-recent-rx-btn';
+            const spin = useDarkSpinner
+                ? '<span class="spinner spinner-dark mr-2"></span>'
+                : '<span class="spinner mr-2"></span>';
+            btn.innerHTML = isLoading ? `${spin}${loadingText}` : defaultText;
             btn.disabled = isLoading;
         }
-
-        // --- View Management Functions ---
 
         function showView(viewId) {
             document.getElementById('auth-view').classList.add('hidden');
@@ -214,8 +381,16 @@
             document.getElementById('register-form-container').classList.remove('hidden');
         }
         window.showRegister = showRegister;
+        
+        function showModal() {
+            document.getElementById('prescription-modal').classList.add('open');
+        }
 
-        // --- Authentication Logic ---
+        function hideModal() {
+            document.getElementById('prescription-modal').classList.remove('open');
+            document.getElementById('modal-content-area').innerHTML = '';
+        }
+        window.hideModal = hideModal;
 
         async function handleLogin() {
             const username = document.getElementById('login-username').value;
@@ -226,7 +401,7 @@
                 return;
             }
 
-            toggleLoading('login-btn', true, 'Login', 'Logging in...');
+            toggleLoading('login-btn', true, 'Sign in', 'Signing in…');
             
             try {
                 const response = await fetchWithRetry(`${BACKEND_URL}/api/login-doctor`, {
@@ -237,10 +412,11 @@
 
                 if (response.success) {
                     currentDoctor = response.doctor;
+                    authToken = response.token || null;
                     document.getElementById('doctor-name').textContent = currentDoctor.name;
+                    saveDoctorSession();
                     showMessage(`Welcome back, ${currentDoctor.name}!`, 'success');
                     showView('prescription-view');
-                    // Ensure the medicine form starts with one row
                     if (document.querySelectorAll('#medicines-container > div').length === 0) {
                         addMedicineRow();
                     }
@@ -252,7 +428,7 @@
                 console.error("Login fetch error:", e);
                 showMessage('Server connection failed. Is the Node.js server running?', 'error');
             } finally {
-                toggleLoading('login-btn', false, 'Login', 'Logging in...');
+                toggleLoading('login-btn', false, 'Sign in', 'Signing in…');
             }
         }
         window.handleLogin = handleLogin;
@@ -267,7 +443,7 @@
                 return;
             }
 
-            toggleLoading('register-btn', true, 'Register', 'Registering...');
+            toggleLoading('register-btn', true, 'Register', 'Creating…');
 
             try {
                 const response = await fetchWithRetry(`${BACKEND_URL}/api/register-doctor`, {
@@ -279,7 +455,6 @@
                 if (response.success) {
                     showMessage(`Registration successful! Please log in.`, 'success');
                     showLogin();
-                    // Clear form fields
                     document.getElementById('register-name').value = '';
                     document.getElementById('register-username').value = '';
                     document.getElementById('register-password').value = '';
@@ -291,13 +466,15 @@
                 console.error("Registration fetch error:", e);
                 showMessage('Server connection failed. Could not register.', 'error');
             } finally {
-                toggleLoading('register-btn', false, 'Register', 'Registering...');
+                toggleLoading('register-btn', false, 'Register', 'Creating…');
             }
         }
         window.handleRegister = handleRegister;
 
         function handleLogout() {
             currentDoctor = null;
+            authToken = null;
+            clearDoctorSession();
             document.getElementById('login-username').value = '';
             document.getElementById('login-password').value = '';
             showView('auth-view');
@@ -305,9 +482,6 @@
             showMessage('You have been logged out.', 'success');
         }
         window.handleLogout = handleLogout;
-
-
-        // --- Prescription Form Logic ---
 
         let medicineCounter = 0;
 
@@ -317,47 +491,54 @@
             const rowId = `medicine-row-${medicineCounter}`;
 
             const html = `
-                <div id="${rowId}" class="p-4 border border-gray-200 rounded-lg bg-gray-50 space-y-4">
-                    <div class="flex justify-between items-center pb-2 border-b border-gray-200">
-                        <h4 class="font-medium text-gray-600">Medicine #${medicineCounter}</h4>
-                        <button type="button" onclick="removeMedicineRow('${rowId}')" class="text-red-500 hover:text-red-700 text-sm font-semibold transition">
+                <div id="${rowId}" class="rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50/80 p-5 sm:p-6 space-y-5 shadow-sm">
+                    <div class="flex justify-between items-center pb-3 border-b border-slate-100">
+                        <h4 class="font-display font-semibold text-slate-800">Medicine #${medicineCounter}</h4>
+                        <button type="button" onclick="removeMedicineRow('${rowId}')" class="text-sm font-semibold text-red-600 hover:text-red-800 hover:bg-red-50 px-2 py-1 rounded-lg transition">
                             Remove
                         </button>
                     </div>
                     
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <input type="text" name="medicine-name" placeholder="Tablet/Medicine Name (e.g., Aspirin)" class="w-full p-3 border rounded-lg focus:ring-primary focus:border-primary" required>
-                        <input type="number" name="medicine-qty" placeholder="Quantity (Total tablets)" min="1" class="w-full p-3 border rounded-lg focus:ring-primary focus:border-primary" required>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-500 mb-1.5">Name</label>
+                            <input type="text" name="medicine-name" placeholder="e.g. Aspirin" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition" required>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-500 mb-1.5">Quantity (tablets)</label>
+                            <input type="number" name="medicine-qty" placeholder="Total count" min="1" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition" required>
+                        </div>
                     </div>
 
-                    <!-- Dosage Timing -->
-                    <div class="space-y-2">
-                        <label class="block text-sm font-medium text-gray-700">Dosage Timings (Select all that apply for 1 unit)</label>
-                        <div class="grid grid-cols-3 gap-2 text-sm">
-                            <label class="flex items-center space-x-2">
-                                <input type="checkbox" name="dosage-time" value="08:00" class="rounded text-primary focus:ring-primary">
-                                <span>Morning (08:00)</span>
+                    <div class="space-y-3">
+                        <label class="block text-sm font-medium text-slate-700">Dose times (per day)</label>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                            <label class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200 hover:border-clinical-300 hover:bg-clinical-50/40 cursor-pointer transition">
+                                <input type="checkbox" name="dosage-time" value="08:00" class="rounded border-slate-300 text-clinical-600 focus:ring-clinical-500">
+                                <span>Morning 08:00</span>
                             </label>
-                            <label class="flex items-center space-x-2">
-                                <input type="checkbox" name="dosage-time" value="13:00" class="rounded text-primary focus:ring-primary">
-                                <span>Noon (13:00)</span>
+                            <label class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200 hover:border-clinical-300 hover:bg-clinical-50/40 cursor-pointer transition">
+                                <input type="checkbox" name="dosage-time" value="13:00" class="rounded border-slate-300 text-clinical-600 focus:ring-clinical-500">
+                                <span>Noon 13:00</span>
                             </label>
-                            <label class="flex items-center space-x-2">
-                                <input type="checkbox" name="dosage-time" value="20:00" class="rounded text-primary focus:ring-primary">
-                                <span>Evening (20:00)</span>
+                            <label class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200 hover:border-clinical-300 hover:bg-clinical-50/40 cursor-pointer transition">
+                                <input type="checkbox" name="dosage-time" value="20:00" class="rounded border-slate-300 text-clinical-600 focus:ring-clinical-500">
+                                <span>Evening 20:00</span>
                             </label>
                         </div>
-                        <input type="text" name="custom-time" placeholder="Custom Time (e.g., 22:30, optional)" class="w-full p-3 border rounded-lg text-sm focus:ring-primary focus:border-primary">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-500 mb-1.5">Custom time (optional, 24h)</label>
+                            <input type="text" name="custom-time" placeholder="e.g. 22:30" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-mono focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition">
+                        </div>
                     </div>
 
-                    <!-- Before/After Food -->
-                    <div class="space-y-2">
-                        <label class="block text-sm font-medium text-gray-700">Before or After Food?</label>
-                        <select name="food-relation" class="w-full p-3 border rounded-lg focus:ring-primary focus:border-primary">
-                            <option value="After Food">After Food (Default)</option>
-                            <option value="Before Food">Before Food</option>
-                            <option value="With Food">With Food</option>
-                            <option value="Any Time">Any Time</option>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1.5">Food</label>
+                        <select name="food-relation" class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white focus:border-clinical-500 focus:ring-2 focus:ring-clinical-500/20 outline-none transition">
+                            <option value="After Food">After food</option>
+                            <option value="Before Food">Before food</option>
+                            <option value="With Food">With food</option>
+                            <option value="Any Time">Any time</option>
                         </select>
                     </div>
                 </div>
@@ -370,7 +551,6 @@
             const container = document.getElementById('medicines-container');
             if (container.children.length > 1) {
                 document.getElementById(rowId).remove();
-                // Re-labeling the remaining rows for better UX (optional)
                 document.querySelectorAll('#medicines-container h4').forEach((h4, index) => {
                     h4.textContent = `Medicine #${index + 1}`;
                 });
@@ -380,7 +560,6 @@
         }
         window.removeMedicineRow = removeMedicineRow;
         
-        // Helper function to extract the current prescription data from the form
         function getPrescriptionData() {
             const medicinesContainer = document.getElementById('medicines-container');
             const medicineRows = medicinesContainer.querySelectorAll('[id^="medicine-row-"]');
@@ -391,14 +570,12 @@
             }
 
             const medicines = [];
-
             medicineRows.forEach((row) => {
                 const name = row.querySelector('[name="medicine-name"]').value.trim();
                 const qty = parseInt(row.querySelector('[name="medicine-qty"]').value, 10);
                 const foodRelation = row.querySelector('[name="food-relation"]').value;
                 const customTime = row.querySelector('[name="custom-time"]').value.trim();
                 
-                // Get checked dosage times
                 const checkedTimes = Array.from(row.querySelectorAll('[name="dosage-time"]:checked'))
                                           .map(checkbox => checkbox.value);
                 
@@ -414,7 +591,6 @@
                 });
             });
             
-            // Filter out incomplete rows
             const completeMedicines = medicines.filter(m => m.name && m.quantity && m.dosageTimings.length > 0);
             
             if (completeMedicines.length === 0) {
@@ -425,13 +601,96 @@
             return completeMedicines;
         }
 
-        // --- Submission Logic ---
+        async function fetchRecentPrescription() {
+            const patientId = document.getElementById('patient-id').value.trim();
+
+            if (!patientId) {
+                showMessage('Please enter a Patient ID first.', 'error');
+                return;
+            }
+
+            toggleLoading('view-recent-rx-btn', true, 'View recent prescription', 'Loading…');
+
+            try {
+                const headers = {};
+                if (authToken) {
+                    headers.Authorization = `Bearer ${authToken}`;
+                }
+                const response = await fetchWithRetry(
+                    `${BACKEND_URL}/api/fetch-recent-prescription?patientId=${encodeURIComponent(patientId)}`,
+                    { method: 'GET', headers }
+                );
+
+                if (response.success && response.prescription) {
+                    displayRecentPrescription(response.prescription);
+                } else {
+                    showMessage('No recent prescription found for this patient ID.', 'error');
+                    document.getElementById('modal-content-area').innerHTML = `<p class="text-red-600 text-sm">No prescription history for patient ID <span class="font-mono font-medium">${escapeHtml(patientId)}</span>.</p>`;
+                    showModal();
+                }
+
+            } catch (e) {
+                console.error("Fetch recent prescription error:", e);
+                showMessage('Server connection failed. Could not fetch prescription.', 'error');
+            } finally {
+                toggleLoading('view-recent-rx-btn', false, 'View recent prescription', 'Loading…');
+            }
+        }
+        window.fetchRecentPrescription = fetchRecentPrescription;
+
+        function escapeHtml(value) {
+            if (value == null) return '';
+            return String(value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function displayRecentPrescription(rxData) {
+            const modalContent = document.getElementById('modal-content-area');
+            const ts = rxData.timestamp || rxData.issuedAt;
+            const issueDate = ts
+                ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+                : '—';
+
+            let medicinesHtml = rxData.medicines.map(m => `
+                <li class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <strong class="text-clinical-700">${escapeHtml(m.name)}</strong> 
+                    <span class="text-sm text-slate-500">(${escapeHtml(m.quantity)} total)</span>
+                    <ul class="mt-2 space-y-1 text-sm text-slate-600">
+                        <li><span class="font-medium text-slate-700">Times:</span> ${escapeHtml((m.dosageTimings || []).join(', '))}</li>
+                        <li><span class="font-medium text-slate-700">Food:</span> ${escapeHtml(m.foodRelation)}</li>
+                    </ul>
+                </li>
+            `).join('');
+
+            modalContent.innerHTML = `
+                <p class="text-lg font-display font-semibold text-slate-900">${escapeHtml(rxData.patient.name)} <span class="text-slate-500 font-normal text-base font-mono">(${escapeHtml(rxData.patient.id)})</span></p>
+                
+                <div class="grid sm:grid-cols-2 gap-3 text-sm py-3 border-y border-slate-100">
+                    <div><span class="text-slate-500">Prescriber</span><br><span class="font-medium text-slate-800">${escapeHtml(rxData.doctorName)}</span></div>
+                    <div><span class="text-slate-500">Issued</span><br><span class="font-medium text-slate-800">${escapeHtml(issueDate)}</span></div>
+                </div>
+
+                <h4 class="font-display font-semibold text-slate-800">Medications</h4>
+                <ul class="space-y-3 list-none">
+                    ${medicinesHtml}
+                </ul>
+            `;
+            showModal();
+        }
 
         async function handleSubmit(event) {
             event.preventDefault();
             
             if (!currentDoctor) {
                 showMessage('Please log in before submitting a prescription.', 'error');
+                return;
+            }
+            if (!authToken) {
+                showMessage('Your session is missing. Please log in again.', 'error');
+                handleLogout();
                 return;
             }
 
@@ -443,9 +702,7 @@
                 return;
             }
 
-
             const prescriptionData = {
-                doctorId: currentDoctor.id, 
                 doctorName: currentDoctor.name,
                 patient: {
                     name: patientName,
@@ -455,20 +712,21 @@
                 medicines: medicines
             };
 
-            toggleLoading('submit-btn', true, 'Finalize & Send Prescription Data', 'Submitting...');
+            toggleLoading('submit-btn', true, 'Submit prescription', 'Submitting…');
 
             try {
-                // 1. Send data to Node.js backend
                 const response = await fetchWithRetry(`${BACKEND_URL}/api/prescribe-medicine`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
                     body: JSON.stringify(prescriptionData)
                 });
                 
                 if (response.success) {
-                    showMessage(`Prescription for ${patientName} submitted successfully! ID: ${response.prescriptionId}`, 'success');
+                    showMessage(`Prescription for ${patientName} submitted! ID: ${response.prescriptionId}`, 'success');
                     
-                    // 2. Prepare the clean JSON payload for the ESP32 (Logged to console)
                     const esp32Payload = {
                         p_id: patientId,
                         rx_id: response.prescriptionId,
@@ -483,7 +741,6 @@
                     console.log(JSON.stringify(esp32Payload, null, 2));
                     console.log("--- END: ESP32 Payload ---");
 
-                    // Reset the form
                     document.getElementById('prescription-form').reset();
                     document.getElementById('medicines-container').innerHTML = '';
                     medicineCounter = 0; 
@@ -496,19 +753,23 @@
                 console.error("Error submitting prescription: ", e);
                 showMessage(`Server connection failed. Could not submit prescription.`, 'error');
             } finally {
-                toggleLoading('submit-btn', false, 'Finalize & Send Prescription Data', 'Submitting...');
+                toggleLoading('submit-btn', false, 'Submit prescription', 'Submitting…');
             }
         }
 
-        // --- Initial Setup ---
         window.onload = function() {
-            // Attach all event listeners to their respective elements
             document.getElementById('prescription-form').addEventListener('submit', handleSubmit);
             
-            // Show the initial login view and add the first medicine row
-            showView('auth-view');
-            showLogin();
             addMedicineRow();
+            if (restoreDoctorSession()) {
+                showView('prescription-view');
+                if (document.querySelectorAll('#medicines-container > div').length === 0) {
+                    addMedicineRow();
+                }
+            } else {
+                showView('auth-view');
+                showLogin();
+            }
         };
 
     </script>
